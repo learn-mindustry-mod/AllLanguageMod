@@ -1,8 +1,20 @@
-apply plugin: "java"
+plugins{
+    id "java"
+    id "groovy"
+    id "scala"
+    id "org.jetbrains.kotlin.jvm" version "2.1.10"
+}
 
 version = '1.0'
 
-sourceSets.main.java.srcDirs = ["src"]
+sourceSets{
+    main{
+        java.srcDirs = ["src"]
+        groovy.srcDirs = ["src"]
+        scala.srcDirs = ["src"]
+        kotlin.srcDirs = ["src"]
+    }
+}
 
 repositories{
     mavenCentral()
@@ -11,33 +23,56 @@ repositories{
 }
 
 java{
-    targetCompatibility = 8
+    targetCompatibility = JavaVersion.VERSION_17
     sourceCompatibility = JavaVersion.VERSION_17
 }
 
 ext{
     //the build number that this mod is made for
     mindustryVersion = 'v154.2'
-    jabelVersion = "93fde537c7"
     //windows sucks
     isWindows = System.getProperty("os.name").toLowerCase().contains("windows")
     sdkRoot = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
 }
 
-//java 8 backwards compatibility flag
+//java/groovy/scala/kotlin target
 allprojects{
-    tasks.withType(JavaCompile).tap{
-        configureEach{
-            options.compilerArgs.addAll(['--release', '8'])
+    tasks.withType(JavaCompile).configureEach{
+        options.release = 17
+    }
+
+    tasks.withType(org.gradle.api.tasks.compile.GroovyCompile).configureEach{
+        source = fileTree("src"){
+            include "**/*.groovy"
         }
+        options.release = 17
+    }
+
+    tasks.withType(org.gradle.api.tasks.scala.ScalaCompile).configureEach{
+        dependsOn(tasks.named("compileKotlin"))
+        dependsOn(tasks.named("compileGroovy"))
+        classpath += files(tasks.named("compileKotlin").get().destinationDirectory)
+        classpath += files(tasks.named("compileGroovy").get().destinationDirectory)
+        source = fileTree("src"){
+            include "**/*.scala"
+        }
+        scalaCompileOptions.additionalParameters = ['-target:jvm-1.8']
+    }
+
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach{
+        kotlinOptions.jvmTarget = "17"
     }
 }
 
 dependencies{
+    implementation "org.apache.groovy:groovy:4.0.27"
+    implementation "org.scala-lang:scala-library:2.11.12"
+    implementation "org.jruby:jruby-base:9.4.7.0"
+    implementation "org.python:jython-standalone:2.7.4"
+    implementation "org.clojure:clojure:1.11.4"
+
     compileOnly "com.github.Anuken.Arc:arc-core:$mindustryVersion"
     compileOnly "com.github.Anuken.Mindustry:core:$mindustryVersion"
-
-    annotationProcessor "com.github.Anuken:jabel:$jabelVersion"
 }
 
 //force arc version
@@ -71,6 +106,7 @@ tasks.register('jarAndroid'){
 }
 
 jar{
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     archiveFileName = "${project.name}Desktop.jar"
 
     from{
@@ -79,6 +115,12 @@ jar{
 
     from(projectDir){
         include "mod.hjson"
+    }
+
+    from("src"){
+        include "**/*.rb"
+        include "**/*.py"
+        include "**/*.clj"
     }
 
     from("assets/"){
